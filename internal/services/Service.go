@@ -28,6 +28,10 @@ func (s *Service) CreateOne(userID string, one *models.Initiative) (*models.Init
 		return nil, err
 	}
 
+	if err := normalizeFields(one, requiredColumns); err != nil {
+		return nil, err
+	}
+
 	if err := s.ensureActiveUser(userID); err != nil {
 		return nil, err
 	}
@@ -118,6 +122,10 @@ func (s *Service) viewerRole(userID string, one *models.Initiative) (*string, er
 
 func (s *Service) UpdateOne(userID string, one *models.Initiative, columns ...string) (*models.Initiative, error) {
 	if err := normalizeProfile(one); err != nil {
+		return nil, err
+	}
+
+	if err := normalizeFields(one, columns); err != nil {
 		return nil, err
 	}
 

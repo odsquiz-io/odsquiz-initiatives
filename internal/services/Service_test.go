@@ -99,16 +99,36 @@ func assertCode(t *testing.T, err error, want apperrors.Code) {
 	}
 }
 
+// validInitiative returns an initiative whose fields pass every validation.
+func validInitiative() *models.Initiative {
+	return &models.Initiative{
+		Name:       "Horta Comunitária Viva",
+		Type:       "Sociedade Civil",
+		ActingArea: "Centro, Nova Friburgo - RJ",
+		Impact:     120,
+		MainODS:    2,
+		EmailOwner: "contato@hortaviva.org.br",
+		Address:    "Rua das Flores, 10 - Centro",
+		CEP:        "28625548",
+		City:       "Nova Friburgo",
+		State:      "RJ",
+		Lat:        -22.28,
+		Lon:        -42.53,
+	}
+}
+
 func TestCreateOneTakesOwnerFromTokenAndBlocksSuspendedUsers(t *testing.T) {
 	service, _ := newService()
 
-	created, err := service.CreateOne(ownerID, &models.Initiative{Owner: otherUserID})
+	one := validInitiative()
+	one.Owner = otherUserID
+	created, err := service.CreateOne(ownerID, one)
 	assertCode(t, err, "")
 	if created.Owner != ownerID {
 		t.Fatalf("Owner = %q, want %q", created.Owner, ownerID)
 	}
 
-	_, err = service.CreateOne(suspendedID, &models.Initiative{})
+	_, err = service.CreateOne(suspendedID, validInitiative())
 	assertCode(t, err, apperrors.CodeAccountSuspended)
 }
 
@@ -162,6 +182,6 @@ func TestSuspensionLookupFailureIsInternal(t *testing.T) {
 	service, repo := newService()
 	repo.usersFailed = true
 
-	_, err := service.CreateOne(ownerID, &models.Initiative{})
+	_, err := service.CreateOne(ownerID, validInitiative())
 	assertCode(t, err, apperrors.CodeInternalError)
 }
