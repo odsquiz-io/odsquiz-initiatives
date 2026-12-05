@@ -115,6 +115,27 @@ included, and returns the full initiative. Responses expose `description`,
 `logo_url`, `whatsapp`, `instagram` and `website`; `GET /:id` also returns
 `viewer_role` (`owner`, `member` or `null`) and `members_count`.
 
+`POST` validates every other field, and `PATCH` validates the fields it
+receives, answering `400` with a field code:
+
+- `name`, `acting_area` and `address`: spaces collapsed; 2 to 120 characters
+  (255 for the address), at least one letter and no control characters, else
+  `invalid_name`, `invalid_acting_area` or `invalid_address`.
+- `type`: `Sociedade Civil`, `Instituição Pública` or `Instituição Privada`,
+  else `invalid_type`.
+- `impact`: 0 to 10,000,000, else `invalid_impact`; `main_ods`: 1 to 17, else
+  `invalid_main_ods`.
+- `email_owner`: a bare e-mail address with a dotted domain, stored lowercase,
+  else `invalid_email`.
+- `cep`, `city` and `state` are checked together: the UF must be one of the 27
+  (`invalid_state`), the city a municipality of that state in the IBGE list,
+  stored with its official name (`invalid_city`), and the CEP 8 digits, not all
+  equal (`invalid_cep`), whose first digit, the postal zone, covers the state
+  (`cep_state_mismatch`). The list lives in `internal/places/municipalities.json`,
+  taken from the IBGE localities API.
+- `lat` and `lon` are checked together and must fall inside Brazil, oceanic
+  islands included, else `invalid_location`.
+
 The contact fields are optional; an empty string or `null` clears them, and
 they are stored normalized:
 
@@ -145,7 +166,8 @@ Moderation happens in the admin service; this API enforces it:
   it, and the public image answers `404 {"code":"photo_not_found"}` while the
   initiative is suspended.
 
-Members join by invitation: the owner invites a registered user by e-mail and
+Members join by invitation: the owner invites a registered user by e-mail
+(lowercased; a malformed address answers `400 {"code":"invalid_email"}`) and
 the invitee accepts or declines; a member can leave at any time. Deleting an
 initiative also deletes its members, photos and logo.
 

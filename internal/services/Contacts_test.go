@@ -58,7 +58,7 @@ func TestContactsAreNormalized(t *testing.T) {
 
 	for _, test := range tests {
 		service, _ := newService()
-		one := &models.Initiative{}
+		one := validInitiative()
 		input := test.input
 		*test.field(one) = &input
 

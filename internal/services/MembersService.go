@@ -2,7 +2,6 @@ package services
 
 import (
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,9 +41,9 @@ func (s *Service) ListMembers(userID, id string) (*models.MembersList, error) {
 }
 
 func (s *Service) InviteMember(userID, id, email string) (*models.Member, error) {
-	email = strings.TrimSpace(email)
-	if email == "" {
-		return nil, apperrors.BadRequest(apperrors.CodeInvalidRequest, nil)
+	email, ok := normalizeEmail(email)
+	if !ok {
+		return nil, apperrors.BadRequest(apperrors.CodeInvalidEmail, nil)
 	}
 
 	if _, err := s.authorizeChange(userID, id); err != nil {

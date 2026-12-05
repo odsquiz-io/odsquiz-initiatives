@@ -166,7 +166,8 @@ func TestInviteMemberRules(t *testing.T) {
 		want                    apperrors.Code
 	}{
 		{"case-insensitive and trimmed", ownerID, "active", "  Other@Example.COM ", ""},
-		{"empty e-mail", ownerID, "active", "  ", apperrors.CodeInvalidRequest},
+		{"empty e-mail", ownerID, "active", "  ", apperrors.CodeInvalidEmail},
+		{"malformed e-mail", ownerID, "active", "member@", apperrors.CodeInvalidEmail},
 		{"unknown e-mail", ownerID, "active", "nobody@example.com", apperrors.CodeUserNotFound},
 		{"self", ownerID, "active", "owner@example.com", apperrors.CodeCannotInviteSelf},
 		{"suspended target", ownerID, "active", "suspended@example.com", apperrors.CodeTargetSuspended},
