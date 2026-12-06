@@ -16,3 +16,5 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    with:
+      cloud-run-service: odsquiz-initiatives
