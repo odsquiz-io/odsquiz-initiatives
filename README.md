@@ -86,6 +86,7 @@ Logo, members and invitations:
 - `POST /api/initiatives/invitations/:memberId/accept`
 - `POST /api/initiatives/invitations/:memberId/decline`
 - `GET /api/initiatives/memberships`
+- `GET /api/initiatives/dependents/:userId`
 
 Photos:
 
@@ -123,7 +124,7 @@ receives, answering `400` with a field code:
   `invalid_name`, `invalid_acting_area` or `invalid_address`.
 - `type`: `Sociedade Civil`, `Instituição Pública` or `Instituição Privada`,
   else `invalid_type`.
-- `impact`: 0 to 10,000,000, else `invalid_impact`; `main_ods`: 1 to 17, else
+- `impact`: 0 to 10,000,000, else `invalid_impact`; `main_ods`: 1 to 18, else
   `invalid_main_ods`.
 - `email_owner`: a bare e-mail address with a dotted domain, stored lowercase,
   else `invalid_email`.
@@ -170,6 +171,20 @@ Members join by invitation: the owner invites a registered user by e-mail
 (lowercased; a malformed address answers `400 {"code":"invalid_email"}`) and
 the invitee accepts or declines; a member can leave at any time. Deleting an
 initiative also deletes its members, photos and logo.
+
+Owners, members and inviters appear with only their first name and last
+surname (`publicName`: "Ana Maria da Silva" becomes "Ana Silva", and a
+generation suffix stays, as in "Pedro Alves Júnior"); the full name stays with
+the account in the auth service.
+
+A guardian follows an approved dependent with `GET
+/api/initiatives/dependents/:userId`, which only reads: `{"owned": [{"initiative",
+"suspended"}], "memberships": [...], "invitations": [...]}`, with the
+initiatives the dependent created (suspended ones included), those they belong
+to and their pending invitations. It answers `404 dependent_not_found` unless
+the caller is the approved guardian of an account still under 16
+(`users.guardian_id` and `guardian_approved_at`, written by the auth service,
+which must be deployed first).
 
 Photos are listed as `{"id", "url", "caption", "position"}`, ordered by
 `position`; position `0` is the cover. Only the owner adds, captions, reorders

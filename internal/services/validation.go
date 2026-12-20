@@ -67,7 +67,7 @@ func normalizeFields(one *models.Initiative, columns []string) error {
 		return apperrors.BadRequest(apperrors.CodeInvalidImpact, nil)
 	}
 
-	if sent("main_ods") && (one.MainODS < 1 || one.MainODS > 17) {
+	if sent("main_ods") && (one.MainODS < 1 || one.MainODS > 18) {
 		return apperrors.BadRequest(apperrors.CodeInvalidMainODS, nil)
 	}
 

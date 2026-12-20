@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,7 +23,7 @@ func (s *Service) ListMembers(userID, id string) (*models.MembersList, error) {
 		return nil, apperrors.Internal(err)
 	}
 	if account != nil {
-		owner.Name = account.Name
+		owner.Name = publicName(account.Name)
 	}
 
 	isOwner := one.Owner == userID
@@ -31,8 +32,9 @@ func (s *Service) ListMembers(userID, id string) (*models.MembersList, error) {
 		return nil, apperrors.Internal(err)
 	}
 
-	if !isOwner {
-		for i := range members {
+	for i := range members {
+		members[i].User.Name = publicName(members[i].User.Name)
+		if !isOwner {
 			members[i].User.Email = ""
 		}
 	}
@@ -92,7 +94,7 @@ func (s *Service) InviteMember(userID, id, email string) (*models.Member, error)
 	return &models.Member{
 		ID:        member.ID,
 		Status:    member.Status,
-		User:      models.MemberUser{ID: invitee.ID, Name: invitee.Name, Email: invitee.Email},
+		User:      models.MemberUser{ID: invitee.ID, Name: publicName(invitee.Name), Email: invitee.Email},
 		CreatedAt: member.CreatedAt,
 	}, nil
 }
@@ -123,6 +125,9 @@ func (s *Service) ListInvitations(userID string) ([]models.Invitation, error) {
 		return nil, apperrors.Internal(err)
 	}
 
+	for i := range invitations {
+		invitations[i].InvitedBy.Name = publicName(invitations[i].InvitedBy.Name)
+	}
 	return invitations, nil
 }
 
@@ -173,6 +178,43 @@ func (s *Service) ListMemberships(userID string) ([]models.Membership, error) {
 	return memberships, nil
 }
 
+// DependentActivity lets a guardian follow an approved dependent: the initiatives they created, with
+// the suspended ones, those they belong to and their pending invitations. It only reads.
+func (s *Service) DependentActivity(guardianID, userID string) (*models.DependentActivity, error) {
+	if err := s.ensureActiveUser(guardianID); err != nil {
+		return nil, err
+	}
+
+	approved, err := s.Repo.IsApprovedDependent(guardianID, userID)
+	if err != nil {
+		return nil, apperrors.Internal(err)
+	}
+	if !approved {
+		return nil, apperrors.NotFound(apperrors.CodeDependentNotFound, nil)
+	}
+
+	ones, err := s.Repo.ReadOnesByOwner(userID)
+	if err != nil {
+		return nil, apperrors.Internal(err)
+	}
+	owned := make([]models.DependentInitiative, 0, len(ones))
+	for _, one := range ones {
+		owned = append(owned, models.DependentInitiative{Initiative: one.Summary(), Suspended: one.SuspendedAt != nil})
+	}
+
+	memberships, err := s.ListMemberships(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	invitations, err := s.ListInvitations(userID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &models.DependentActivity{Owned: owned, Memberships: memberships, Invitations: invitations}, nil
+}
+
 // readInvitation returns a pending invitation addressed to the user.
 func (s *Service) readInvitation(userID, memberID string) (*models.InitiativeMember, error) {
 	member, err := s.Members.ReadMember(memberID)
@@ -197,4 +239,25 @@ func mapNotFound(err error, notFound apperrors.Code) error {
 	}
 
 	return apperrors.Internal(err)
+}
+
+// generationSuffixes stay with the surname before them, as in "Pedro Alves Júnior".
+var generationSuffixes = map[string]bool{
+	"filho": true, "filha": true, "júnior": true, "junior": true, "jr": true, "jr.": true,
+	"neto": true, "neta": true, "sobrinho": true, "sobrinha": true,
+}
+
+// publicName keeps the first name and the last surname of an account's name: that is how owners,
+// members and inviters appear in initiatives, while the full name stays with the account.
+func publicName(name string) string {
+	words := strings.Fields(name)
+	last := len(words) - 1
+	switch {
+	case len(words) <= 2:
+		return strings.Join(words, " ")
+	case generationSuffixes[strings.ToLower(words[last])]:
+		return strings.Join([]string{words[0], words[last-1], words[last]}, " ")
+	default:
+		return words[0] + " " + words[last]
+	}
 }

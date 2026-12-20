@@ -2,6 +2,8 @@ package services
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +23,8 @@ type fakeRepository struct {
 	photos      *fakePhotos
 	deleted     []string
 	usersFailed bool
+	// guardians maps an approved dependent to their guardian.
+	guardians map[string]string
 }
 
 func (r *fakeRepository) CreateOne(one *models.Initiative) (*models.Initiative, error) {
@@ -31,8 +35,15 @@ func (r *fakeRepository) ReadActiveOnes() ([]models.Initiative, error) {
 	return nil, nil
 }
 
-func (r *fakeRepository) ReadOnesByOwner(string) ([]models.Initiative, error) {
-	return nil, nil
+func (r *fakeRepository) ReadOnesByOwner(owner string) ([]models.Initiative, error) {
+	ones := []models.Initiative{}
+	for _, one := range r.ones {
+		if one.Owner == owner {
+			ones = append(ones, one)
+		}
+	}
+	slices.SortFunc(ones, func(a, b models.Initiative) int { return strings.Compare(a.ID, b.ID) })
+	return ones, nil
 }
 
 func (r *fakeRepository) ReadOneByID(id string) (*models.Initiative, error) {
@@ -63,6 +74,10 @@ func (r *fakeRepository) IsUserSuspended(id string) (bool, error) {
 	}
 
 	return id == suspendedID, nil
+}
+
+func (r *fakeRepository) IsApprovedDependent(guardianID, userID string) (bool, error) {
+	return r.guardians[userID] == guardianID && guardianID != "", nil
 }
 
 func newService() (*Service, *fakeRepository) {
