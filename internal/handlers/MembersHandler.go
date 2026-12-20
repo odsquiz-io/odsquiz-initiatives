@@ -147,3 +147,22 @@ func (h *Handler) ListMemberships(c fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(memberships)
 }
+
+func (h *Handler) DependentActivity(c fiber.Ctx) error {
+	guardianID, err := authenticatedUserID(c)
+	if err != nil {
+		return respondError(c, err)
+	}
+
+	userID, err := uuidParam(c, "userId")
+	if err != nil {
+		return respondError(c, err)
+	}
+
+	activity, err := h.Service.DependentActivity(guardianID, userID)
+	if err != nil {
+		return respondError(c, err)
+	}
+
+	return c.Status(fiber.StatusOK).JSON(activity)
+}

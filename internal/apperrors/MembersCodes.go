@@ -13,6 +13,7 @@ const (
 	CodeTargetSuspended    Code = "target_suspended"
 	CodeMembershipNotFound Code = "membership_not_found"
 	CodeInvitationNotFound Code = "invitation_not_found"
+	CodeDependentNotFound  Code = "dependent_not_found"
 )
 
 func Unavailable(code Code, err error) *Error {

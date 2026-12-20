@@ -17,6 +17,7 @@ type Repository interface {
 	UpdateOne(one *models.Initiative, columns ...string) (*models.Initiative, error)
 	DeleteOne(id string) ([]string, error)
 	IsUserSuspended(id string) (bool, error)
+	IsApprovedDependent(guardianID, userID string) (bool, error)
 }
 
 type repository struct {
@@ -151,6 +152,22 @@ func (r *repository) IsUserSuspended(id string) (bool, error) {
 	var count int64
 
 	err := r.DB.Table("users").Where("id = ? AND suspended_at IS NOT NULL", id).Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+
+	return count > 0, nil
+}
+
+// IsApprovedDependent reports whether userID is an account under 16, counted on the date in Brazil,
+// whose link to guardianID was approved. The auth service owns these columns.
+func (r *repository) IsApprovedDependent(guardianID, userID string) (bool, error) {
+	var count int64
+
+	err := r.DB.Table("users").
+		Where("id = ? AND guardian_id = ? AND guardian_approved_at IS NOT NULL", userID, guardianID).
+		Where("birth_date > (now() AT TIME ZONE 'America/Sao_Paulo')::date - interval '16 years'").
+		Count(&count).Error
 	if err != nil {
 		return false, err
 	}

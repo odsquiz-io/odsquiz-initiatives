@@ -359,3 +359,71 @@ func TestDescriptionIsTrimmedAndBounded(t *testing.T) {
 	_, err = service.UpdateOne(ownerID, &models.Initiative{ID: "active", Description: &limit})
 	assertCode(t, err, "")
 }
+
+func TestPublicName(t *testing.T) {
+	for name, want := range map[string]string{
+		"":                           "",
+		"Ana":                        "Ana",
+		"Ana Souza":                  "Ana Souza",
+		"  Ana   Maria da  Silva ":   "Ana Silva",
+		"Rafael Moreira Lima":        "Rafael Lima",
+		"Pedro Alves Júnior":         "Pedro Alves Júnior",
+		"Maria das Dores Costa Neta": "Maria Costa Neta",
+		"João Filho":                 "João Filho",
+	} {
+		if got := publicName(name); got != want {
+			t.Errorf("publicName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestInitiativesShowOnlyTheFirstAndLastName(t *testing.T) {
+	service, members := newMembersService()
+	members.users[ownerID] = models.MemberAccount{ID: ownerID, Name: "Carla Maria de Souza", Email: "owner@example.com"}
+	members.users[otherUserID] = models.MemberAccount{ID: otherUserID, Name: "Bruno Henrique Alves", Email: "other@example.com"}
+	members.add("joined", "active", otherUserID, models.MemberStatusActive)
+
+	for _, viewer := range []string{ownerID, otherUserID} {
+		list, err := service.ListMembers(viewer, "active")
+		assertCode(t, err, "")
+		if list.Owner.Name != "Carla Souza" || list.Members[0].User.Name != "Bruno Alves" {
+			t.Fatalf("view of %s = %+v, want first and last names", viewer, list)
+		}
+	}
+
+	members.users[strangerID] = models.MemberAccount{ID: strangerID, Name: "Diego da Costa Lima", Email: "stranger@example.com"}
+	invited, err := service.InviteMember(ownerID, "active", "stranger@example.com")
+	assertCode(t, err, "")
+	if invited.User.Name != "Diego Lima" {
+		t.Fatalf("invited = %+v, want the first and last name", invited.User)
+	}
+}
+
+func TestGuardianFollowsAnApprovedDependent(t *testing.T) {
+	service, members := newMembersService()
+	repo := service.Repo.(*fakeRepository)
+	repo.guardians = map[string]string{ownerID: otherUserID}
+	members.add("joined", "from-blocked", ownerID, models.MemberStatusActive)
+
+	activity, err := service.DependentActivity(otherUserID, ownerID)
+	assertCode(t, err, "")
+	if len(activity.Owned) != 2 || activity.Owned[0].Initiative.ID != "active" || activity.Owned[0].Suspended ||
+		activity.Owned[1].Initiative.ID != "hidden" || !activity.Owned[1].Suspended {
+		t.Fatalf("owned = %+v, want the active and the suspended initiative", activity.Owned)
+	}
+
+	for _, test := range []struct{ name, guardianID, userID string }{
+		{"someone else", strangerID, ownerID},
+		{"not a dependent", otherUserID, strangerID},
+		{"the dependent", ownerID, ownerID},
+	} {
+		_, err := service.DependentActivity(test.guardianID, test.userID)
+		if appErr, ok := apperrors.From(err); !ok || appErr.Code != apperrors.CodeDependentNotFound {
+			t.Fatalf("%s: err = %v, want dependent_not_found", test.name, err)
+		}
+	}
+
+	repo.guardians[ownerID] = suspendedID
+	_, err = service.DependentActivity(suspendedID, ownerID)
+	assertCode(t, err, apperrors.CodeAccountSuspended)
+}

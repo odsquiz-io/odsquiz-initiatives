@@ -74,3 +74,17 @@ type Membership struct {
 	Initiative   InitiativeSummary `json:"initiative"`
 	Since        *time.Time        `json:"since"`
 }
+
+// DependentInitiative is an initiative created by a dependent, as their guardian sees it.
+type DependentInitiative struct {
+	Initiative InitiativeSummary `json:"initiative"`
+	Suspended  bool              `json:"suspended"`
+}
+
+// DependentActivity is what a guardian sees of an approved dependent: the initiatives they created,
+// those they belong to and the invitations waiting for them.
+type DependentActivity struct {
+	Owned       []DependentInitiative `json:"owned"`
+	Memberships []Membership          `json:"memberships"`
+	Invitations []Invitation          `json:"invitations"`
+}
