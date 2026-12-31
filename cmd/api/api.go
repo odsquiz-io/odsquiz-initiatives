@@ -32,6 +32,8 @@ func main() {
 		AppName: "ODS Quiz Initiatives Microservice",
 	})
 
+	routes.SetupInternal(app, cfg.ServiceToken)
+
 	app.Use(middleware.RequireOrigin(cfg.OriginToken))
 
 	logos, err := storage.New(context.Background(), cfg.StorageBucket)
@@ -39,7 +41,7 @@ func main() {
 		log.Printf("logo storage unavailable: %v", err)
 	}
 
-	routes.Setup(app, logos)
+	routes.Setup(app, cfg, logos)
 
 	log.Fatal(app.Listen(":" + cfg.Port))
 }

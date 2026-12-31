@@ -27,10 +27,10 @@ func MembersModels() []any {
 }
 
 type MemberAccount struct {
-	ID          string
-	Name        string
-	Email       string
-	SuspendedAt *time.Time
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	Email       string     `json:"email"`
+	SuspendedAt *time.Time `json:"suspended_at"`
 }
 
 type MemberUser struct {
