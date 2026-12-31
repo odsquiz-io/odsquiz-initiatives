@@ -7,16 +7,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// users.id and initiatives.id are text when created by AutoMigrate and uuid when created by the goose
-// migrations, so joins with initiative_members compare both sides as text.
-const (
-	memberColumns = `m.id, m.status, m.created_at, m.responded_at,
-		u.id AS user_id, COALESCE(u.name, '') AS user_name, COALESCE(u.email, '') AS user_email`
-
-	memberInitiativeColumns = `i.id AS initiative_id, COALESCE(i.name, '') AS initiative_name,
-		COALESCE(i.main_ods, 0) AS main_ods, COALESCE(i.city, '') AS city, COALESCE(i.state, '') AS state,
-		i.logo_object`
-)
+// initiatives.id is text when created by AutoMigrate and uuid when created by the goose migrations, so
+// joins with initiative_members compare both sides as text.
+const memberInitiativeColumns = `i.id AS initiative_id, COALESCE(i.name, '') AS initiative_name,
+	COALESCE(i.main_ods, 0) AS main_ods, COALESCE(i.city, '') AS city, COALESCE(i.state, '') AS state,
+	i.logo_object`
 
 type MembersRepository interface {
 	FindUser(id string) (*models.MemberAccount, error)
@@ -34,17 +29,8 @@ type MembersRepository interface {
 }
 
 type membersRepository struct {
-	DB *gorm.DB
-}
-
-type memberRow struct {
-	ID          string
-	Status      string
-	CreatedAt   time.Time
-	RespondedAt *time.Time
-	UserID      string
-	UserName    string
-	UserEmail   string
+	DB       *gorm.DB
+	Accounts *Accounts
 }
 
 type memberInitiativeRow struct {
@@ -58,32 +44,18 @@ type memberInitiativeRow struct {
 	State          string
 	LogoObject     *string
 	InviterID      string
-	InviterName    string
 }
 
-func NewMembersRepo(db *gorm.DB) MembersRepository {
-	return &membersRepository{DB: db}
+func NewMembersRepo(db *gorm.DB, accounts *Accounts) MembersRepository {
+	return &membersRepository{DB: db, Accounts: accounts}
 }
 
 func (r *membersRepository) FindUser(id string) (*models.MemberAccount, error) {
-	return r.findUser(r.DB.Where("id = ?", id))
+	return r.Accounts.find(id)
 }
 
 func (r *membersRepository) FindUserByEmail(email string) (*models.MemberAccount, error) {
-	return r.findUser(r.DB.Where("LOWER(email) = LOWER(?)", email).Order("created_at, id"))
-}
-
-func (r *membersRepository) findUser(query *gorm.DB) (*models.MemberAccount, error) {
-	var user models.MemberAccount
-
-	err := query.Table("users").
-		Select("id, COALESCE(name, '') AS name, COALESCE(email, '') AS email, suspended_at").
-		Take(&user).Error
-	if err != nil {
-		return nil, err
-	}
-
-	return &user, nil
+	return r.Accounts.findByEmail(email)
 }
 
 func (r *membersRepository) CreateMember(member *models.InitiativeMember) error {
@@ -139,26 +111,37 @@ func (r *membersRepository) CountActiveMembers(initiativeID string) (int64, erro
 	return count, nil
 }
 
+// ListMembers leaves out the members whose account no longer exists.
 func (r *membersRepository) ListMembers(initiativeID string, withPending bool) ([]models.Member, error) {
-	query := r.DB.Table("initiative_members AS m").
-		Select(memberColumns).
-		Joins("JOIN users AS u ON u.id::text = m.user_id::text").
-		Where("m.initiative_id = ?", initiativeID)
+	query := r.DB.Where("initiative_id = ?", initiativeID)
 	if !withPending {
-		query = query.Where("m.status = ?", models.MemberStatusActive)
+		query = query.Where("status = ?", models.MemberStatusActive)
 	}
 
-	var rows []memberRow
-	if err := query.Order("m.created_at, m.id").Scan(&rows).Error; err != nil {
+	var rows []models.InitiativeMember
+	if err := query.Order("created_at, id").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	userIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		userIDs = append(userIDs, row.UserID)
+	}
+	people, err := r.Accounts.people(userIDs)
+	if err != nil {
 		return nil, err
 	}
 
 	members := make([]models.Member, 0, len(rows))
 	for _, row := range rows {
+		user, ok := people[row.UserID]
+		if !ok {
+			continue
+		}
 		members = append(members, models.Member{
 			ID:          row.ID,
 			Status:      row.Status,
-			User:        models.MemberUser{ID: row.UserID, Name: row.UserName, Email: row.UserEmail},
+			User:        user,
 			CreatedAt:   row.CreatedAt,
 			RespondedAt: row.RespondedAt,
 		})
@@ -171,10 +154,18 @@ func (r *membersRepository) ListInvitations(userID string) ([]models.Invitation,
 	var rows []memberInitiativeRow
 
 	err := r.memberInitiatives(userID, models.MemberStatusPending).
-		Select("m.id, m.created_at, m.invited_by AS inviter_id, COALESCE(u.name, '') AS inviter_name, " + memberInitiativeColumns).
-		Joins("LEFT JOIN users AS u ON u.id::text = m.invited_by::text").
+		Select("m.id, m.created_at, m.invited_by AS inviter_id, " + memberInitiativeColumns).
 		Order("m.created_at DESC, m.id DESC").
 		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	inviterIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		inviterIDs = append(inviterIDs, row.InviterID)
+	}
+	people, err := r.Accounts.people(inviterIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +175,7 @@ func (r *membersRepository) ListInvitations(userID string) ([]models.Invitation,
 		invitations = append(invitations, models.Invitation{
 			ID:         row.ID,
 			Initiative: row.summary(),
-			InvitedBy:  models.MemberUser{ID: row.InviterID, Name: row.InviterName},
+			InvitedBy:  models.MemberUser{ID: row.InviterID, Name: people[row.InviterID].Name},
 			CreatedAt:  row.CreatedAt,
 		})
 	}

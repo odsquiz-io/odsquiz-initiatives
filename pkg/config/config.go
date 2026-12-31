@@ -20,6 +20,8 @@ type Config struct {
 	DBSSLMode  string // Database SSL mode
 
 	OriginToken   string // Secret the Cloudflare Worker sends on API requests; the check is off when empty
+	AuthURL       string // Base URL of the auth service
+	ServiceToken  string // Secret sent and required on internal requests between the services
 	StorageBucket string // Cloud Storage bucket for initiative logos; logo endpoints are unavailable when empty
 }
 
@@ -42,6 +44,8 @@ func Load() (*Config, error) {
 		DBSSLMode:  os.Getenv("DB_SSLMODE"),
 
 		OriginToken:   os.Getenv("ORIGIN_TOKEN"),
+		AuthURL:       os.Getenv("AUTH_API_URL"),
+		ServiceToken:  os.Getenv("SERVICE_TOKEN"),
 		StorageBucket: os.Getenv("STORAGE_BUCKET"),
 	}
 	if cfg.DBSSLMode == "" {
@@ -54,6 +58,9 @@ func Load() (*Config, error) {
 	// Validate that required database fields are set
 	if cfg.DBHost == "" || cfg.DBPort == "" || cfg.DBUser == "" || cfg.DBName == "" {
 		return nil, fmt.Errorf("missing required database environment variables")
+	}
+	if cfg.AuthURL == "" || cfg.ServiceToken == "" {
+		return nil, fmt.Errorf("missing required service environment variables")
 	}
 
 	return cfg, nil

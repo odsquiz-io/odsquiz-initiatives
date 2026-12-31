@@ -22,6 +22,8 @@ const (
 	CodeForbidden          Code = "forbidden"
 	CodeInitiativeNotFound Code = "initiative_not_found"
 	CodeEmailAlreadyExists Code = "email_already_exists"
+	CodeAlreadySuspended   Code = "already_suspended"
+	CodeNotSuspended       Code = "not_suspended"
 	CodeInternalError      Code = "internal_error"
 )
 

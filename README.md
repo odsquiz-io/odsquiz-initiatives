@@ -33,6 +33,8 @@ DB_USER=your_local_user
 DB_PASSWORD=your_local_password
 DB_NAME=odsquiz
 DB_SSLMODE=disable
+AUTH_API_URL=http://127.0.0.1:8080
+SERVICE_TOKEN=local-service-token
 ```
 
 Run the API:
@@ -153,7 +155,7 @@ they are stored normalized:
 
 Moderation happens in the admin service; this API enforces it:
 
-- A user whose `users.suspended_at` is set gets
+- A user whose account the auth service reports as suspended gets
   `403 {"code":"account_suspended"}` on every write.
 - Only the owner can `PATCH` or `DELETE` an initiative, manage its logo and
   invite or remove members; anyone else gets `403 {"code":"forbidden"}`.
@@ -183,8 +185,7 @@ A guardian follows an approved dependent with `GET
 initiatives the dependent created (suspended ones included), those they belong
 to and their pending invitations. It answers `404 dependent_not_found` unless
 the caller is the approved guardian of an account still under 16
-(`users.guardian_id` and `guardian_approved_at`, written by the auth service,
-which must be deployed first).
+(the auth service answers that, and must be deployed first).
 
 Photos are listed as `{"id", "url", "caption", "position"}`, ordered by
 `position`; position `0` is the cover. Only the owner adds, captions, reorders
@@ -198,6 +199,25 @@ position. Images follow the logo rules below.
 
 The older aliases (`/createOne`, `/getAllOnes`, `/getOneById/:id`,
 `/updateOne/:id`, `/deleteOne/:id`) share these handlers and rules.
+
+## Accounts and internal routes
+
+The service's database role owns the `initiatives` schema and reaches no
+other. Names, e-mails, suspensions and guardian links come from the auth
+service at `AUTH_API_URL`, with the shared `SERVICE_TOKEN`; if it does not
+answer, the request fails instead of assuming the account is allowed. An
+account that no longer exists is left out of the member lists.
+
+The admin service moderates and measures initiatives on `/internal/*`, with
+the same token in the `X-Service-Token` header. The Cloudflare Worker never
+forwards these paths:
+
+- `POST /internal/initiatives/list` (the admin's filters), `/names` `{"ids"}`
+  and `/count-by-owner` `{"ids"}`.
+- `POST /internal/initiatives/:id/suspend` `{"reason","suspended_at"}` and
+  `POST /internal/initiatives/:id/reactivate`.
+- `POST /internal/metrics/overview`, `/timeseries`, `/ods`, `/places` and
+  `/initiative-types`.
 
 ## Image storage
 

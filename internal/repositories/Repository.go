@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,12 +22,14 @@ type Repository interface {
 }
 
 type repository struct {
-	DB *gorm.DB
+	DB       *gorm.DB
+	Accounts *Accounts
 }
 
-func NewRepo(db *gorm.DB) Repository {
+func NewRepo(db *gorm.DB, accounts *Accounts) Repository {
 	return &repository{
-		DB: db,
+		DB:       db,
+		Accounts: accounts,
 	}
 }
 
@@ -148,29 +151,22 @@ func (r *repository) DeleteOne(id string) ([]string, error) {
 	return objects, nil
 }
 
+// IsUserSuspended treats a deleted account as not suspended, and any failure of the auth service as an
+// error, so a change is never allowed without the answer.
 func (r *repository) IsUserSuspended(id string) (bool, error) {
-	var count int64
-
-	err := r.DB.Table("users").Where("id = ? AND suspended_at IS NOT NULL", id).Count(&count).Error
+	account, err := r.Accounts.find(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
 
-	return count > 0, nil
+	return account.SuspendedAt != nil, nil
 }
 
-// IsApprovedDependent reports whether userID is an account under 16, counted on the date in Brazil,
-// whose link to guardianID was approved. The auth service owns these columns.
+// IsApprovedDependent reports whether userID is an account under 16 whose link to guardianID was
+// approved.
 func (r *repository) IsApprovedDependent(guardianID, userID string) (bool, error) {
-	var count int64
-
-	err := r.DB.Table("users").
-		Where("id = ? AND guardian_id = ? AND guardian_approved_at IS NOT NULL", userID, guardianID).
-		Where("birth_date > (now() AT TIME ZONE 'America/Sao_Paulo')::date - interval '16 years'").
-		Count(&count).Error
-	if err != nil {
-		return false, err
-	}
-
-	return count > 0, nil
+	return r.Accounts.isApprovedDependent(guardianID, userID)
 }

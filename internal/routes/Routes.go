@@ -7,15 +7,18 @@ import (
 	"github.com/kauanpecanha/odsquiz-initiatives/internal/middleware"
 	"github.com/kauanpecanha/odsquiz-initiatives/internal/repositories"
 	"github.com/kauanpecanha/odsquiz-initiatives/internal/services"
+	"github.com/kauanpecanha/odsquiz-initiatives/pkg/config"
 	"github.com/kauanpecanha/odsquiz-initiatives/pkg/database"
+	"github.com/kauanpecanha/odsquiz-initiatives/pkg/serviceclient"
 	"github.com/kauanpecanha/odsquiz-initiatives/pkg/storage"
 )
 
-func Setup(app *fiber.App, logos storage.Storage) {
+func Setup(app *fiber.App, cfg *config.Config, logos storage.Storage) {
 	db := database.DB.Db
+	accounts := repositories.NewAccounts(serviceclient.New(cfg.AuthURL, cfg.ServiceToken))
 	service := &services.Service{
-		Repo:    repositories.NewRepo(db),
-		Members: repositories.NewMembersRepo(db),
+		Repo:    repositories.NewRepo(db, accounts),
+		Members: repositories.NewMembersRepo(db, accounts),
 		Logos:   repositories.NewLogoRepo(db),
 		Photos:  repositories.NewPhotosRepo(db),
 		Storage: logos,
